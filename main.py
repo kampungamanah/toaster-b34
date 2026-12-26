@@ -94,7 +94,22 @@ def score(line):
     return points
 
 
+def validate_candidates():
+    """Every candidate must itself be a legal one-line entry.
+
+    Checking only the winner would let a malformed line (blank,
+    multi-line, over the 160-char gate, or a duplicate that fakes
+    depth) sit in the pool unnoticed; the pool is part of the entry.
+    """
+    assert len(set(CANDIDATES)) == len(CANDIDATES), "candidates must be unique"
+    for line in CANDIDATES:
+        assert line == line.strip() and line, "candidate must be non-blank, trimmed"
+        assert "\n" not in line and "\r" not in line, "candidate must be one line"
+        assert 1 <= len(line) <= 160, "candidate outside 1-160 char gate"
+
+
 def ranked():
+    validate_candidates()
     rows = [(score(line), line) for line in CANDIDATES]
     # Deterministic tie-break: higher score, then shorter, then text.
     rows.sort(key=lambda row: (-row[0], len(row[1]), row[1]))
@@ -108,8 +123,15 @@ def main():
         print(f"{rank:<5}{points:<8.1f}{len(line):<7}{len(specifics(line)):<7}{line}")
 
     best = rows[0][1]
+    # Determinism is part of the gate: re-ranking the same pool must
+    # reproduce the identical table, or two grader runs could differ.
+    assert ranked() == rows, "ranking must be deterministic"
     assert len(CANDIDATES) >= 12, "need at least 12 candidates"
     assert 1 <= len(best) <= 160, "gate: 1-160 characters"
+    # The gate counts UTF-8 text; a multibyte winner must also fit
+    # when encoded, not only when counted as Python characters.
+    assert len(best.encode("utf-8")) <= 160, "gate: <=160 UTF-8 bytes"
+    assert best.encode("utf-8").decode("utf-8") == best
     assert len(best) <= 75, "benchmark: winner must be <=75 chars"
     assert len(specifics(best)) >= 3, "benchmark: >=3 concrete specifics"
     assert VOICE_RE.search(best), "benchmark: first-person toaster voice"
